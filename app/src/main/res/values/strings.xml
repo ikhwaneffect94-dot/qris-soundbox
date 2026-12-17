@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">QRIS Soundbox</string>
+    <string name="listener_label">QRIS Soundbox - Pembaca Notifikasi BRImerchant</string>
+    <string name="listener_description">Membaca notifikasi BRImerchant untuk mendeteksi pembayaran QRIS yang berhasil.</string>
+</resources>
