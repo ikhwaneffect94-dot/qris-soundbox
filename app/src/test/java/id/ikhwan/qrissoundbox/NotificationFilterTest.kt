@@ -53,6 +53,31 @@ class NotificationFilterTest {
         assertFalse(result.accepted)
     }
 
+
+    @Test
+    fun acceptsObservedBriMerchantPurchaseNotificationWhenQrisRequirementIsOff() {
+        val result = NotificationFilter.evaluate(
+            "BRI Merchant. 2026-12-17 17:54:04 - Halo Sobat BRI Merchant. " +
+                "PENTOL KUAH DEPOT SINAR B. Jenis Transaksi PURCHASE sebesar Rp 30000 SUKSES. " +
+                "Info lebih lanjut hubungi Call Center BRI 150017",
+            false
+        )
+        assertTrue(result.accepted)
+        assertEquals(
+            "Transaksi masuk sebesar tiga puluh ribu rupiah berhasil diterima.",
+            result.speechText
+        )
+    }
+
+    @Test
+    fun observedBriMerchantPurchaseIsRejectedWhenQrisRequirementIsOn() {
+        val result = NotificationFilter.evaluate(
+            "Jenis Transaksi PURCHASE sebesar Rp 30000 SUKSES",
+            true
+        )
+        assertFalse(result.accepted)
+    }
+
     @Test
     fun convertsLargeNominalsToIndonesianWords() {
         assertEquals("seratus ribu", IndonesianNumberWords.toWords(100_000))
