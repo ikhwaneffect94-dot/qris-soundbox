@@ -16,6 +16,8 @@ import android.widget.TextView
 import android.graphics.Color
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.StandardCharsets
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var apiInput: EditText
@@ -109,6 +111,15 @@ class MainActivity : Activity() {
             isSingleLine = false
         }
         addButton(page, "Uji filter notifikasi") { testFilter() }
+        addButton(page, "Kirim contoh ke Soundbox") { sendSampleToSoundbox() }
+        addText(
+            page,
+            "Uji filter hanya memeriksa teks di HP. Tombol Kirim contoh benar-benar mengirim " +
+                "pesan ke Cloudflare agar ESP8266 dapat mengambil dan memutarnya.",
+            12f,
+            Color.GRAY,
+            false
+        )
 
         addText(page, "3. Akses notifikasi Android", 18f, Color.rgb(16, 62, 48), true)
         addButton(page, "Aktifkan akses notifikasi") {
@@ -208,6 +219,70 @@ class MainActivity : Activity() {
         } else {
             result.reason
         }
+    }
+
+
+    private fun sendSampleToSoundbox() {
+        val sample = sampleInput.text.toString()
+        val filtered = NotificationFilter.evaluate(sample, strictQris.isChecked)
+        if (!filtered.accepted) {
+            statusView.text = "Contoh tidak dikirim: " + filtered.reason
+            return
+        }
+
+        val api = apiInput.text.toString().trim().trimEnd('/')
+        val token = tokenInput.text.toString().trim()
+        val voice = voiceInput.text.toString().trim()
+        if (!api.startsWith("https://")) {
+            statusView.text = "URL Worker harus menggunakan HTTPS."
+            return
+        }
+        if (token.isBlank()) {
+            statusView.text = "DEVICE_TOKEN belum diisi."
+            return
+        }
+        if (voice.isBlank()) {
+            statusView.text = "ElevenLabs Voice ID belum diisi."
+            return
+        }
+
+        // Store the selected filter mode for the live notification listener too.
+        AppConfig.save(this, api, token, voice, strictQris.isChecked)
+        statusView.text = "Mengirim contoh ke Cloudflare..."
+        Thread {
+            var connection: HttpURLConnection? = null
+            val resultText = try {
+                connection = (URL(api + "/api/message").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12_000
+                    readTimeout = 15_000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer " + token)
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val body = JSONObject()
+                    .put("message", filtered.speechText)
+                    .put("voice_id", voice)
+                    .toString()
+                    .toByteArray(StandardCharsets.UTF_8)
+                connection.outputStream.use { it.write(body) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code in 200..299) {
+                    "Contoh terkirim ke Worker (HTTP $code).\n$response\n" +
+                        "ESP8266 sekarang harus mengambil antrean. Periksa Serial Monitor."
+                } else {
+                    "Worker menolak contoh (HTTP $code).\n$response"
+                }
+            } catch (error: Exception) {
+                "Gagal mengirim contoh: " + (error.message ?: error.javaClass.simpleName)
+            } finally {
+                connection?.disconnect()
+            }
+            runOnUiThread { statusView.text = resultText }
+        }.start()
     }
 
     private fun refreshStatus() {
